@@ -56,9 +56,14 @@ you can @mention people in this group by typing @Name (e.g. @${memberNames[0] ||
       ? [...mediaContentBlocks, { type: "text", text: userMessage }]
       : userMessage;
 
-    const response = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 500,
+    const response = await client.beta.messages.create({
+      model: "claude-sonnet-5-6",
+      // Leaves room for thinking; the prompt keeps the reply short.
+      max_tokens: 4000,
+      // If a safety filter declines by mistake, retry on another Claude model.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low" },
       system: systemPrompt,
       messages: [
         {
@@ -68,7 +73,17 @@ you can @mention people in this group by typing @Name (e.g. @${memberNames[0] ||
       ]
     });
 
-    return response.content[0].text;
+    const reply = response.content
+      .filter((block) => block.type === "text")
+      .map((block) => block.text)
+      .join("")
+      .trim();
+
+    if (!reply) {
+      throw new Error(`Claude gave no reply: ${response.stop_reason}`);
+    }
+
+    return reply;
   } catch (error) {
     console.error("Error generating Claude response:", error);
     return "sorry, i couldn't come up with a response right now!";
